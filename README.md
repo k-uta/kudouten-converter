@@ -2,14 +2,18 @@
 
 Published page: <https://k-uta.github.io/kudouten-converter/>
 
-A tiny, dependency-free web tool for Japanese manuscript text. It converts the
-Japanese comma (`、`) and period (`。`) to full-width comma (`，`) and period
-(`．`) or back, reformats LaTeX sources into one sentence per line with
-structural indentation, and highlights every change it made.
+A tiny, dependency-free web tool for Japanese manuscript text, with two pages:
+
+- **句読点変換・LaTeX整形** converts the Japanese comma (`、`) and period (`。`)
+  to full-width comma (`，`) and period (`．`) or back, reformats LaTeX sources
+  into one sentence per line with structural indentation, and highlights every
+  change it made.
+- **文章比較** compares two texts and highlights what was deleted and added,
+  down to the character.
 
 ## Features
 
-- Instant conversion as you type
+- Instant conversion and comparison as you type
 - Forward and reverse punctuation conversion
 - Optional LaTeX reformatting into one sentence per line — Japanese and English
   — with structural indentation, enabled automatically when LaTeX source is
@@ -18,6 +22,9 @@ structural indentation, and highlights every change it made.
   breaks, added indentation, and joined lines
 - One-click copy of the result as plain text
 - Live character, line, manuscript-page, variant-selector, and byte counts
+- Side-by-side or inline comparison of two texts, with options to ignore
+  punctuation style or whitespace and to fold unchanged lines
+- Switching pages keeps everything you typed on both pages
 - Runs entirely in the browser — no text leaves your device
 - No build step and no dependencies
 
@@ -93,12 +100,67 @@ The status bar counts each kind. The `↵` and dotted markers are drawn with CSS
 pseudo-elements, so copying the result — with the copy button or by selecting
 the text — yields the plain formatted source without any marker characters.
 
+## Character counts
+
+The count panel describes the text in the input box. Hover over a count for a
+short reminder of its rule.
+
+| Count | Rule |
+| ----- | ---- |
+| 文字数 | Characters as you see them (grapheme clusters), including line breaks and spaces. An emoji sequence such as 👨‍👩‍👧 or a kanji with a variation selector counts as one |
+| 改行除く | 文字数 without line breaks |
+| 改行・空白除く | 文字数 without line breaks and whitespace (half-width and full-width spaces, tabs, no-break spaces) |
+| 行数 | Lines separated by line breaks. A text ending in a line break has one more, empty, line, as in an editor |
+| 原稿用紙 | Pages of 400-character manuscript paper (20 × 20). Every line break starts a new row, blank lines take a row, and `、。，．` or a closing bracket that would start a row hangs at the end of the previous one (ぶら下げ). Blank lines at the very end are not counted |
+| 異体字 | Kanji followed by a variation selector (IVS or SVS). Emoji presentation selectors such as the one in ❤️ are not counted |
+| UTF-8 / UTF-16 | Encoded size; UTF-16 has no byte order mark |
+| Shift-JIS | Size in Shift_JIS (Windows-31J), including the NEC and IBM extensions and user-defined characters |
+| EUC-JP | Size in EUC-JP; half-width katakana take 2 bytes and JIS X 0212 kanji 3 bytes |
+| JIS | Size in ISO-2022-JP, including the 3-byte escape sequences that switch character sets. Half-width katakana are counted as full-width, as ISO-2022-JP cannot carry them |
+
+The legacy encodings follow the browser's own encoders, with two deliberate
+differences. Characters that the encoding cannot represent (most emoji, `𠮷`,
+variation selectors) count as one byte each, as if replaced by `?`. Symbols
+that Shift_JIS maps to different Unicode characters depending on the
+conversion table — `〜` and `～`, `−` and `－`, `—` and `―`, `‖` and `∥`, and
+`¢ £ ¬` and their full-width forms — count as the same 2-byte character
+whichever form was typed, so text typed on a Mac is counted the same as text
+typed on Windows.
+
+## Text comparison
+
+Open the 文章比較 tab (or `#compare` in the URL), paste the original text on the
+left (変更前) and the revised text on the right (変更後). The result updates as
+you type.
+
+- Lines are matched first, so the text around an inserted or deleted line
+  stays aligned; inside changed lines the comparison goes down to single
+  characters for Japanese and to whole words for English
+- Deleted text is red and added text is green. A `↵` marks a line break that was
+  removed or added
+- 左右に並べる shows the two texts side by side with line numbers; 1列にまとめる
+  shows the revised text with deletions struck through in place
+- 句読点の違いを無視 treats `、` and `，`, and `。` and `．`, as the same character,
+  so a text can be compared with its punctuation-converted version
+- 空白の違いを無視 ignores spaces and tabs (line breaks are still compared)
+- 一致行を折りたたむ hides unchanged lines, keeping three lines of context around
+  every change
+- 前の差分 / 次の差分 jump between changes, and ⇄ 入れ替え swaps the two texts
+- The status bar shows the number of changes, the deleted and added characters,
+  and how much of the two texts matches (一致率)
+
+Very large texts that differ almost everywhere are compared coarsely where
+needed so the page stays responsive; the status bar says so when that happens.
+Switching between the two tabs keeps the text, options and scroll position of
+both pages.
+
 ## Usage
 
 Open the published page, paste your text into the left panel, and the converted
 text appears on the right with the changes highlighted. Use the copy button to
 copy the result to the clipboard as plain text; the panel headers stay pinned to
 the top of the viewport while scrolling, so the copy button is always reachable.
+To compare two texts, switch to the 文章比較 tab.
 
 ## Local development
 
@@ -116,7 +178,9 @@ Then visit <http://localhost:8000>.
 ```
 index.html    Markup and page structure
 styles.css    Styling
-script.js     Conversion logic and UI behavior
+script.js     Punctuation conversion, LaTeX formatting and character counts
+compare.js    Text comparison (diff) page
+tabs.js       Switching between the two pages
 favicon.svg   Site icon
 .nojekyll     Disables Jekyll on GitHub Pages
 ```

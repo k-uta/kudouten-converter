@@ -12,6 +12,12 @@
   --diff-punct: #b45309;
   --diff-punct-soft: rgba(180, 83, 9, 0.16);
   --diff-space-soft: rgba(18, 108, 97, 0.2);
+  /* 文章比較：削除は赤、追加は緑（行全体は薄く、変わった文字は濃く塗る） */
+  --diff-del: #b42318;
+  --diff-del-soft: rgba(180, 35, 24, 0.07);
+  --diff-del-strong: rgba(180, 35, 24, 0.22);
+  --diff-ins-soft: rgba(18, 108, 97, 0.08);
+  --diff-ins-strong: rgba(18, 108, 97, 0.26);
   --shadow: 0 18px 48px rgba(32, 35, 31, 0.1);
   font-family:
     "BIZ UDPGothic", "Yu Gothic UI", "Hiragino Sans", Meiryo, system-ui,
@@ -46,7 +52,7 @@ textarea {
   margin: 0 auto;
   padding: 32px 0;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   gap: 18px;
 }
 
@@ -98,6 +104,62 @@ h1 {
   outline-offset: 4px;
 }
 
+/* ページ（タブ）の切り替え */
+.tab-bar {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab-button {
+  min-height: 46px;
+  /* 下線を区切り線に重ねる */
+  margin-bottom: -1px;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  box-shadow: inset 0 -3px 0 transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-weight: 700;
+  transition:
+    background-color 150ms ease,
+    box-shadow 150ms ease,
+    color 150ms ease;
+}
+
+.tab-button:hover {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink);
+}
+
+.tab-button[aria-selected="true"] {
+  box-shadow: inset 0 -3px 0 var(--accent);
+  color: var(--accent-strong);
+}
+
+.tab-button:focus-visible {
+  outline: 2px solid rgba(18, 108, 97, 0.42);
+  outline-offset: -2px;
+}
+
+.tab-panel {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  gap: 18px;
+}
+
+/* hidden 属性はクラスの display に負けるため、明示的に打ち消す */
+.tab-panel[hidden] {
+  display: none;
+}
+
+.compare-panel {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+
 .tool-controls {
   display: flex;
   align-items: center;
@@ -106,7 +168,7 @@ h1 {
   flex-wrap: wrap;
 }
 
-.direction-control {
+.choice-control {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -115,7 +177,7 @@ h1 {
   border: 0;
 }
 
-.direction-control legend {
+.choice-control legend {
   float: left;
   margin-right: 12px;
   color: var(--muted);
@@ -266,6 +328,14 @@ label,
 
 .icon-button:active {
   transform: translateY(1px);
+}
+
+.icon-button:disabled {
+  border-color: var(--line);
+  background: #f9faf7;
+  color: #9aa39a;
+  cursor: default;
+  transform: none;
 }
 
 .primary-button {
@@ -428,6 +498,210 @@ textarea:focus {
   vertical-align: 0;
 }
 
+/* ---- 文章比較 ---- */
+
+.compare-controls .swap-button {
+  min-height: 44px;
+  margin-right: auto;
+}
+
+.panel-meta {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.compare-input {
+  flex: 1 1 auto;
+  height: clamp(180px, 30vh, 360px);
+  min-height: 140px;
+  resize: vertical;
+  border-radius: 0 0 8px 8px;
+}
+
+.diff-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diff-position {
+  margin-right: 4px;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 比較結果はページと一緒に伸び，見出し（前後の差分ボタン）だけを上端に固定する */
+.diff-result {
+  flex: 1 1 auto;
+  min-height: 240px;
+  border-radius: 0 0 8px 8px;
+  background: #fbfcfa;
+  line-height: 1.75;
+}
+
+.diff-result:empty::before {
+  content: attr(data-placeholder);
+  display: block;
+  padding: 18px;
+  color: #9aa39a;
+}
+
+.diff-result:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 2px rgba(18, 108, 97, 0.24);
+}
+
+/* 左右に並べる表示：同じ行を同じ高さにそろえるため，2列のグリッドに左右のセルを交互に置く */
+.diff-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding-bottom: 12px;
+}
+
+.diff-col-head {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.diff-cell {
+  min-width: 0;
+}
+
+.diff-cell-a {
+  border-right: 1px solid var(--line);
+}
+
+.diff-line {
+  min-height: 1.75em;
+  display: grid;
+  grid-template-columns: 3.6em minmax(0, 1fr);
+  align-items: baseline;
+}
+
+/* 行番号は選択・コピーの対象にしない */
+.diff-ln {
+  padding-right: 10px;
+  color: #9aa39a;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: none;
+}
+
+.diff-tx {
+  padding-right: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+.diff-cell.is-del {
+  box-shadow: inset 3px 0 0 var(--diff-del);
+}
+
+.diff-cell.is-ins {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.diff-cell.is-del .diff-line {
+  background: var(--diff-del-soft);
+}
+
+.diff-cell.is-ins .diff-line {
+  background: var(--diff-ins-soft);
+}
+
+/* 片側にしかない行の向かい側 */
+.diff-cell.is-blank {
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    rgba(102, 112, 100, 0.08) 5px 10px
+  );
+}
+
+.diff-fold {
+  grid-column: 1 / -1;
+  padding: 2px 12px;
+  border-block: 1px dashed var(--line);
+  background: #f3f5f0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+/* 1列にまとめる表示：変更後の文章に，消えた部分を取り消し線で差し込む */
+.diff-unified {
+  padding: 14px 0;
+}
+
+.diff-unified .diff-fold {
+  margin: 6px 0;
+}
+
+.diff-u-text {
+  padding: 0 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+.diff-del,
+.diff-ins {
+  border-radius: 2px;
+}
+
+.diff-del {
+  background: var(--diff-del-strong);
+}
+
+.diff-ins {
+  background: var(--diff-ins-strong);
+}
+
+del.diff-del {
+  text-decoration: line-through;
+  text-decoration-color: var(--diff-del);
+}
+
+ins.diff-ins {
+  text-decoration: none;
+}
+
+/* 消えた・増えた改行の位置に矢印を出す（擬似要素なのでコピーには含まれない） */
+.diff-eol::before {
+  content: "\21b5";
+  font-size: 0.85em;
+  opacity: 0.75;
+}
+
+del.diff-eol {
+  text-decoration: none;
+}
+
+.diff-del.diff-eol::before {
+  color: var(--diff-del);
+}
+
+.diff-ins.diff-eol::before {
+  color: var(--accent-strong);
+}
+
+/* 前後の差分ボタンで選んだ箇所 */
+.diff-current {
+  outline: 2px solid var(--diff-punct);
+  outline-offset: 1px;
+}
+
 .count-panel {
   padding: 12px;
   border: 1px solid var(--line);
@@ -564,17 +838,17 @@ textarea:focus {
     justify-content: stretch;
   }
 
-  .direction-control,
+  .choice-control,
   .format-control {
     width: 100%;
   }
 
-  .direction-control {
+  .choice-control {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .direction-control legend {
+  .choice-control legend {
     float: none;
     margin-right: 0;
   }
@@ -605,6 +879,44 @@ textarea:focus {
   .output-shell {
     height: 44vh;
     min-height: 240px;
+  }
+
+  .tab-button {
+    flex: 1 1 0;
+    padding: 10px 8px;
+  }
+
+  /* 比較の設定は2つずつ並べ，入れ替えボタンは最後に回して縦に伸びすぎないようにする */
+  .compare-controls .format-control,
+  .compare-controls .swap-button {
+    width: auto;
+    flex: 1 1 calc(50% - 6px);
+  }
+
+  .compare-controls .swap-button {
+    order: 1;
+    margin-right: 0;
+  }
+
+  .compare-input {
+    height: 26vh;
+    min-height: 140px;
+  }
+
+  .diff-line {
+    grid-template-columns: 2.8em minmax(0, 1fr);
+  }
+
+  .diff-ln {
+    padding-right: 6px;
+  }
+
+  .diff-tx {
+    padding-right: 8px;
+  }
+
+  .diff-u-text {
+    padding: 0 14px;
   }
 }
 

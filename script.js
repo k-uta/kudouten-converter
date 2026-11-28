@@ -876,16 +876,36 @@ const updateDiffLegend = (counts) => {
   diffLegend.hidden = !(counts.punct || counts.space || counts.join);
 };
 
-const countGraphemes = (text) => {
+// Intl.Segmenter がない環境では，結合文字（濁点・異体字セレクタなど）を直前の文字にまとめて近似する
+const fallbackGraphemePattern = /\r\n|\P{M}\p{M}*|\p{M}+/gu;
+
+// 見た目の1文字（書記素クラスタ）ごとに callback を呼ぶ
+const forEachGrapheme = (text, callback) => {
   if (!text) {
-    return 0;
+    return;
   }
 
   if (graphemeSegmenter) {
-    return [...graphemeSegmenter.segment(text)].length;
+    for (const { segment } of graphemeSegmenter.segment(text)) {
+      callback(segment);
+    }
+
+    return;
   }
 
-  return [...text].length;
+  for (const segment of text.match(fallbackGraphemePattern) || []) {
+    callback(segment);
+  }
+};
+
+const countGraphemes = (text) => {
+  let count = 0;
+
+  forEachGrapheme(text, () => {
+    count += 1;
+  });
+
+  return count;
 };
 
 const countLines = (text) => {
@@ -896,9 +916,83 @@ const countLines = (text) => {
   return text.split(/\r\n|\r|\n/).length;
 };
 
-const isVariationSelector = (codePoint) =>
-  (codePoint >= 0xfe00 && codePoint <= 0xfe0f) ||
-  (codePoint >= 0xe0100 && codePoint <= 0xe01ef);
+const MANUSCRIPT_COLUMNS = 20;
+const MANUSCRIPT_ROWS = 20;
+// 原稿用紙では，行頭に来る句読点・閉じかっこを前の行の最後のマスへ入れる（ぶら下げ）
+const manuscriptHangingCharacters = new Set([
+  ..."、。，．､｡」』）〕］｝〉》】〙〗｣",
+]);
+const lineBreakGraphemePattern = /^(?:\r\n|\r|\n)$/;
+const whitespaceGraphemePattern = /^\s+$/;
+// 異体字＝異体字セレクタ（SVS・IVS）付きの漢字．絵文字の表示切替（U+FE0F など）は含めない
+const ideographicVariantPattern =
+  /^\p{Ideographic}.*[\u{fe00}-\u{fe0f}\u{e0100}-\u{e01ef}]/u;
+
+// 文字数・原稿用紙換算・異体字を1回の走査で数える
+const analyzeCharacters = (text) => {
+  const stats = {
+    chars: 0,
+    noLineBreakChars: 0,
+    noWhitespaceChars: 0,
+    variants: 0,
+    manuscriptPages: 0,
+  };
+  let manuscriptRows = 0;
+  // 末尾の空行は枚数に含めないため，本文の行が続くまで空行の分を保留する
+  let pendingBlankRows = 0;
+  let lineRows = 1;
+  let column = 0;
+  let lineHasText = false;
+
+  const finishLine = () => {
+    if (lineHasText) {
+      manuscriptRows += pendingBlankRows + lineRows;
+      pendingBlankRows = 0;
+    } else {
+      pendingBlankRows += 1;
+    }
+
+    lineRows = 1;
+    column = 0;
+    lineHasText = false;
+  };
+
+  forEachGrapheme(text, (grapheme) => {
+    stats.chars += 1;
+
+    if (lineBreakGraphemePattern.test(grapheme)) {
+      finishLine();
+      return;
+    }
+
+    stats.noLineBreakChars += 1;
+
+    if (!whitespaceGraphemePattern.test(grapheme)) {
+      stats.noWhitespaceChars += 1;
+    }
+
+    if (ideographicVariantPattern.test(grapheme)) {
+      stats.variants += 1;
+    }
+
+    if (column === MANUSCRIPT_COLUMNS) {
+      if (manuscriptHangingCharacters.has(grapheme)) {
+        return;
+      }
+
+      lineRows += 1;
+      column = 0;
+    }
+
+    column += 1;
+    lineHasText = true;
+  });
+
+  finishLine();
+  stats.manuscriptPages = Math.ceil(manuscriptRows / MANUSCRIPT_ROWS);
+
+  return stats;
+};
 
 const isHalfWidthKatakana = (codePoint) =>
   codePoint >= 0xff61 && codePoint <= 0xff9f;
@@ -1022,129 +1116,87 @@ const getLegacyByteMaps = () => {
   return legacyByteMaps;
 };
 
-const getFallbackShiftJisByteLength = (text) => {
-  let bytes = 0;
+// JIS X 0208 の記号のうち，JIS の対応表（Mac の入力など）と Windows-31J の対応表（ブラウザの
+// Shift_JIS・EUC-JP など）とで Unicode が異なるもの．どちらで入力されても同じ2バイト文字として数える．
+// U+2212 はブラウザの符号化器自身も U+FF0D として扱う
+const legacyEquivalentCharacters = new Map([
+  ["\u2212", "\uff0d"], // − → －
+  ["\u301c", "\uff5e"], // 〜 → ～
+  ["\u2016", "\u2225"], // ‖ → ∥
+  ["\u2014", "\u2015"], // — → ―
+  ["\u00a2", "\uffe0"], // ¢ → ￠
+  ["\u00a3", "\uffe1"], // £ → ￡
+  ["\u00ac", "\uffe2"], // ¬ → ￢
+]);
 
-  for (const char of text) {
-    const codePoint = char.codePointAt(0);
-    bytes +=
-      codePoint <= 0x7f || isHalfWidthKatakana(codePoint)
-        ? 1
-        : isLegacyDoubleByte(codePoint) && !isVariationSelector(codePoint)
-          ? 2
-          : 1;
-  }
+const toLegacyCharacter = (char) => legacyEquivalentCharacters.get(char) || char;
 
-  return bytes;
-};
+// 変換表を作れない環境向けの近似
+const isFallbackDoubleByte = (char) =>
+  isLegacyDoubleByte(toLegacyCharacter(char).codePointAt(0));
 
-const getFallbackEucJpByteLength = (text) => {
-  let bytes = 0;
-
-  for (const char of text) {
-    const codePoint = char.codePointAt(0);
-    bytes +=
-      codePoint <= 0x7f
-        ? 1
-        : isHalfWidthKatakana(codePoint) ||
-            (isLegacyDoubleByte(codePoint) && !isVariationSelector(codePoint))
-          ? 2
-          : 1;
-  }
-
-  return bytes;
-};
-
+// 表せない文字（絵文字や異体字セレクタなど）は1バイト（?）として数える
 const getShiftJisByteLength = (text) => {
   if (isAsciiOnly(text)) {
     return text.length;
   }
 
   const maps = getLegacyByteMaps();
-
-  if (!maps) {
-    return getFallbackShiftJisByteLength(text);
-  }
-
   let bytes = 0;
 
   for (const char of text) {
     const codePoint = char.codePointAt(0);
-    bytes += codePoint <= 0x7f ? 1 : maps.shiftJis.get(char) || 1;
+
+    if (codePoint <= 0x7f || isHalfWidthKatakana(codePoint)) {
+      bytes += 1;
+    } else if (maps) {
+      bytes += maps.shiftJis.get(toLegacyCharacter(char)) || 1;
+    } else {
+      bytes += isFallbackDoubleByte(char) ? 2 : 1;
+    }
   }
 
   return bytes;
 };
 
+// 半角カタカナは 0x8E を前置した2バイト，JIS X 0212 の文字は 0x8F を前置した3バイト
 const getEucJpByteLength = (text) => {
   if (isAsciiOnly(text)) {
     return text.length;
   }
 
   const maps = getLegacyByteMaps();
-
-  if (!maps) {
-    return getFallbackEucJpByteLength(text);
-  }
-
   let bytes = 0;
 
   for (const char of text) {
     const codePoint = char.codePointAt(0);
-    bytes += codePoint <= 0x7f ? 1 : maps.eucJp.get(char) || 1;
-  }
 
-  return bytes;
-};
-
-const getFallbackJisByteLength = (text) => {
-  let bytes = 0;
-  let inDoubleByteMode = false;
-
-  const switchToAscii = () => {
-    if (inDoubleByteMode) {
-      bytes += 3;
-      inDoubleByteMode = false;
-    }
-  };
-
-  const switchToDoubleByte = () => {
-    if (!inDoubleByteMode) {
-      bytes += 3;
-      inDoubleByteMode = true;
-    }
-  };
-
-  for (const char of text) {
-    const codePoint = char.codePointAt(0);
-    const isDoubleByte =
-      isLegacyDoubleByte(codePoint) && !isVariationSelector(codePoint);
-
-    if (isDoubleByte) {
-      switchToDoubleByte();
+    if (codePoint <= 0x7f) {
+      bytes += 1;
+    } else if (isHalfWidthKatakana(codePoint)) {
       bytes += 2;
-      continue;
+    } else if (maps) {
+      bytes += maps.eucJp.get(toLegacyCharacter(char)) || 1;
+    } else {
+      bytes += isFallbackDoubleByte(char) ? 2 : 1;
     }
-
-    switchToAscii();
-    bytes += 1;
   }
 
-  switchToAscii();
   return bytes;
 };
 
+// ISO-2022-JP は3バイトのエスケープシーケンスで文字集合を切り替える．ブラウザの符号化器と同じく，
+// ¥ と ‾ は JIS ローマ字（ESC ( J）で，半角カタカナは全角に置き換えて JIS X 0208（ESC $ B）で表す
 const getJisByteLength = (text) => {
   if (isAsciiOnly(text)) {
     return text.length;
   }
 
   const maps = getLegacyByteMaps();
-
-  if (!maps) {
-    return getFallbackJisByteLength(text);
-  }
-
+  const isJis0208Character = (char) =>
+    maps
+      ? maps.jisDoubleByte.has(toLegacyCharacter(char))
+      : isFallbackDoubleByte(char);
   let bytes = 0;
   let mode = "ascii";
 
@@ -1159,16 +1211,24 @@ const getJisByteLength = (text) => {
     const codePoint = char.codePointAt(0);
 
     if (codePoint <= 0x7f) {
-      switchMode("ascii");
+      // JIS ローマ字のままでも \ と ~ 以外の ASCII は同じバイトで表せる
+      if (mode !== "roman" || codePoint === 0x5c || codePoint === 0x7e) {
+        switchMode("ascii");
+      }
+
       bytes += 1;
-    } else if (isHalfWidthKatakana(codePoint)) {
-      switchMode("katakana");
+    } else if (codePoint === 0xa5 || codePoint === 0x203e) {
+      switchMode("roman");
       bytes += 1;
-    } else if (maps.jisDoubleByte.has(char)) {
-      switchMode("double");
+    } else if (isHalfWidthKatakana(codePoint) || isJis0208Character(char)) {
+      switchMode("jis0208");
       bytes += 2;
     } else {
-      switchMode("ascii");
+      // 表せない文字は1バイト（?）．JIS X 0208 の途中なら先に ASCII へ戻す
+      if (mode === "jis0208") {
+        switchMode("ascii");
+      }
+
       bytes += 1;
     }
   }
@@ -1177,28 +1237,15 @@ const getJisByteLength = (text) => {
   return bytes;
 };
 
-const getTextStats = (text) => {
-  const withoutLineBreaks = text.replace(/\r\n|\r|\n/g, "");
-  const withoutWhitespace = text.replace(/[\s\u3000]/g, "");
-  const visibleChars = countGraphemes(text);
-  const noLineBreakChars = countGraphemes(withoutLineBreaks);
-
-  return {
-    chars: visibleChars,
-    noLineBreakChars,
-    noWhitespaceChars: countGraphemes(withoutWhitespace),
-    lines: countLines(text),
-    manuscriptPages: noLineBreakChars ? Math.ceil(noLineBreakChars / 400) : 0,
-    variants: [...text].filter((char) =>
-      isVariationSelector(char.codePointAt(0)),
-    ).length,
-    utf8: textEncoder.encode(text).length,
-    utf16: text.length * 2,
-    shiftJis: getShiftJisByteLength(text),
-    eucJp: getEucJpByteLength(text),
-    jis: getJisByteLength(text),
-  };
-};
+const getTextStats = (text) => ({
+  ...analyzeCharacters(text),
+  lines: countLines(text),
+  utf8: textEncoder.encode(text).length,
+  utf16: text.length * 2,
+  shiftJis: getShiftJisByteLength(text),
+  eucJp: getEucJpByteLength(text),
+  jis: getJisByteLength(text),
+});
 
 const updateCountPanel = (source) => {
   const stats = getTextStats(source);
