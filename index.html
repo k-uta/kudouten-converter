@@ -4,9 +4,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="読点と句点をカンマ・ピリオドへ相互変換し、LaTeXソースのインデントと改行も整えるテキスト整形ツールです。変換箇所は色付きで表示します。">
+  <meta name="description" content="句読点（、。と，．）の相互変換、LaTeXソースの整形、2つの文章の比較をブラウザだけで行うテキストツールです。変換箇所や違いは色付きで表示します。">
   <meta name="theme-color" content="#126c61">
-  <title>句読点変換・LaTeX整形</title>
+  <title>句読点変換・LaTeX整形 | 文章整形・比較</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -15,129 +15,213 @@
   <main class="app-shell">
     <header class="app-header">
       <div>
-        <p class="eyebrow">punctuation &amp; latex formatter</p>
-        <h1>句読点変換・LaTeX整形</h1>
+        <p class="eyebrow">text formatter &amp; diff checker</p>
+        <h1>文章整形・比較</h1>
       </div>
       <nav class="header-links" aria-label="Project links">
         <a class="header-link" href="https://github.com/k-uta/kudouten-converter" target="_blank" rel="noopener">リポジトリ</a>
       </nav>
     </header>
 
-    <section class="tool-controls" aria-label="変換・整形設定">
-      <fieldset class="direction-control">
-        <legend>変換方向</legend>
-        <div class="segmented-control">
-          <label>
-            <input type="radio" name="conversionDirection" value="forward" checked>
-            <span>、。→，．</span>
-          </label>
-          <label>
-            <input type="radio" name="conversionDirection" value="reverse">
-            <span>，．→、。</span>
-          </label>
-        </div>
-      </fieldset>
-      <label class="format-control" title="句点・ピリオドごとに改行し、\begin/\end と見出しでインデントします">
-        <input type="checkbox" id="latexFormat">
-        <span>LaTeX整形</span>
-      </label>
-    </section>
+    <div class="tab-bar" role="tablist" aria-label="ツールの切り替え">
+      <button class="tab-button" id="convertTab" type="button" role="tab" aria-selected="true" aria-controls="convertPanel" data-page="convert" data-title="句読点変換・LaTeX整形">句読点変換・LaTeX整形</button>
+      <button class="tab-button" id="compareTab" type="button" role="tab" aria-selected="false" aria-controls="comparePanel" data-page="compare" data-title="文章比較" tabindex="-1">文章比較</button>
+    </div>
 
-    <section class="workspace" aria-label="変換・整形エリア">
-      <div class="editor-panel input-panel">
+    <div class="tab-panel" id="convertPanel" role="tabpanel" aria-labelledby="convertTab">
+      <section class="tool-controls" aria-label="変換・整形設定">
+        <fieldset class="choice-control">
+          <legend>変換方向</legend>
+          <div class="segmented-control">
+            <label>
+              <input type="radio" name="conversionDirection" value="forward" checked>
+              <span>、。→，．</span>
+            </label>
+            <label>
+              <input type="radio" name="conversionDirection" value="reverse">
+              <span>，．→、。</span>
+            </label>
+          </div>
+        </fieldset>
+        <label class="format-control" title="句点・ピリオドごとに改行し、\begin/\end と見出しでインデントします">
+          <input type="checkbox" id="latexFormat">
+          <span>LaTeX整形</span>
+        </label>
+      </section>
+
+      <section class="workspace" aria-label="変換・整形エリア">
+        <div class="editor-panel input-panel">
+          <div class="panel-head">
+            <label for="sourceText">入力</label>
+            <button class="icon-button text-button" id="clearButton" type="button">消去</button>
+          </div>
+          <textarea id="sourceText" spellcheck="false" placeholder="ここに文章やLaTeXソースを貼り付け" autofocus></textarea>
+        </div>
+
+        <div class="editor-panel">
+          <div class="panel-head">
+            <span class="panel-title" id="convertedLabel">変換・整形結果</span>
+            <button class="icon-button primary-button" id="copyButton" type="button">コピー</button>
+          </div>
+          <div class="output-shell">
+            <pre class="output" id="convertedText" role="region" tabindex="0" aria-labelledby="convertedLabel" data-placeholder="変換・整形結果"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="count-panel" aria-label="文字数カウント（入力欄の文章）">
+        <div class="count-grid">
+          <div class="count-item" title="改行と空白を含む文字数。絵文字や異体字は見た目の1文字を1と数えます">
+            <span class="count-label">文字数</span>
+            <strong class="count-value" id="charCount">0</strong>
+            <span class="count-unit">文字</span>
+          </div>
+          <div class="count-item">
+            <span class="count-label">改行除く</span>
+            <strong class="count-value" id="noLineBreakCount">0</strong>
+            <span class="count-unit">文字</span>
+          </div>
+          <div class="count-item" title="改行と空白（半角・全角スペース、タブなど）を除いた文字数">
+            <span class="count-label">改行・空白除く</span>
+            <strong class="count-value" id="noWhitespaceCount">0</strong>
+            <span class="count-unit">文字</span>
+          </div>
+          <div class="count-item" title="改行で区切られた行の数。末尾が改行なら、その後ろの空行も1行と数えます">
+            <span class="count-label">行数</span>
+            <strong class="count-value" id="lineCount">0</strong>
+            <span class="count-unit">行</span>
+          </div>
+          <div class="count-item" title="400字詰め（20字×20行）に換算した枚数。改行ごとに次の行へ移り、行頭に来る句読点・閉じかっこは前の行へぶら下げます。末尾の空行は数えません">
+            <span class="count-label">原稿用紙</span>
+            <strong class="count-value" id="manuscriptCount">0</strong>
+            <span class="count-unit">枚</span>
+          </div>
+          <div class="count-item" title="異体字セレクタ（IVS・SVS）付きの漢字の数">
+            <span class="count-label">異体字</span>
+            <strong class="count-value" id="variantCount">0</strong>
+            <span class="count-unit">文字</span>
+          </div>
+          <div class="count-item">
+            <span class="count-label">UTF-8</span>
+            <strong class="count-value" id="utf8Bytes">0</strong>
+            <span class="count-unit">バイト</span>
+          </div>
+          <div class="count-item" title="BOMを含まないUTF-16のバイト数">
+            <span class="count-label">UTF-16</span>
+            <strong class="count-value" id="utf16Bytes">0</strong>
+            <span class="count-unit">バイト</span>
+          </div>
+          <div class="count-item" title="Shift_JIS（Windows-31J）のバイト数。表せない文字は1バイト（?）として数えます">
+            <span class="count-label">Shift-JIS</span>
+            <strong class="count-value" id="shiftJisBytes">0</strong>
+            <span class="count-unit">バイト</span>
+          </div>
+          <div class="count-item" title="EUC-JPのバイト数。JIS X 0212の文字は3バイト、表せない文字は1バイト（?）として数えます">
+            <span class="count-label">EUC-JP</span>
+            <strong class="count-value" id="eucJpBytes">0</strong>
+            <span class="count-unit">バイト</span>
+          </div>
+          <div class="count-item" title="ISO-2022-JPのバイト数（文字集合を切り替えるエスケープシーケンスを含む）。半角カタカナは全角にして、表せない文字は1バイト（?）として数えます">
+            <span class="count-label">JIS</span>
+            <strong class="count-value" id="jisBytes">0</strong>
+            <span class="count-unit">バイト</span>
+          </div>
+        </div>
+      </section>
+
+      <footer class="status-bar" aria-live="polite">
+        <span id="replacementCount">変換 0件</span>
+        <span class="diff-legend" id="diffLegend" hidden>
+          <span class="diff-legend-item" id="punctLegend">
+            <i class="diff-swatch diff-punct"></i>句読点 <b id="punctDiffCount">0</b>
+          </span>
+          <span class="diff-legend-item" id="spaceLegend">
+            <i class="diff-swatch diff-space"></i>改行・字下げ <b id="spaceDiffCount">0</b>
+          </span>
+          <span class="diff-legend-item" id="joinLegend">
+            <i class="diff-swatch diff-join"></i>行の連結 <b id="joinDiffCount">0</b>
+          </span>
+        </span>
+        <span id="copyStatus">コピー待機中</span>
+      </footer>
+    </div>
+
+    <div class="tab-panel compare-panel" id="comparePanel" role="tabpanel" aria-labelledby="compareTab" hidden>
+      <section class="tool-controls compare-controls" aria-label="比較設定">
+        <button class="icon-button swap-button" id="swapCompareButton" type="button" title="変更前と変更後の文章を入れ替えます">⇄ 入れ替え</button>
+        <fieldset class="choice-control">
+          <legend>表示</legend>
+          <div class="segmented-control">
+            <label>
+              <input type="radio" name="diffView" value="split" checked>
+              <span>左右に並べる</span>
+            </label>
+            <label>
+              <input type="radio" name="diffView" value="unified">
+              <span>1列にまとめる</span>
+            </label>
+          </div>
+        </fieldset>
+        <label class="format-control" title="「、」と「，」、「。」と「．」を同じ文字として比較します">
+          <input type="checkbox" id="ignorePunctuation">
+          <span>句読点の違いを無視</span>
+        </label>
+        <label class="format-control" title="半角・全角スペースとタブの有無や数の違いを無視します（改行の違いは表示します）">
+          <input type="checkbox" id="ignoreWhitespace">
+          <span>空白の違いを無視</span>
+        </label>
+        <label class="format-control" title="違いのある行の前後3行だけを残し、一致している行を折りたたみます">
+          <input type="checkbox" id="foldUnchanged">
+          <span>一致行を折りたたむ</span>
+        </label>
+      </section>
+
+      <section class="workspace compare-workspace" aria-label="比較する文章">
+        <div class="editor-panel">
+          <div class="panel-head">
+            <label for="compareTextA">変更前</label>
+            <span class="panel-meta" id="compareMetaA">0文字・0行</span>
+            <button class="icon-button text-button" type="button" data-clear-target="compareTextA">消去</button>
+          </div>
+          <textarea class="compare-input" id="compareTextA" spellcheck="false" placeholder="変更前（元）の文章を貼り付け"></textarea>
+        </div>
+
+        <div class="editor-panel">
+          <div class="panel-head">
+            <label for="compareTextB">変更後</label>
+            <span class="panel-meta" id="compareMetaB">0文字・0行</span>
+            <button class="icon-button text-button" type="button" data-clear-target="compareTextB">消去</button>
+          </div>
+          <textarea class="compare-input" id="compareTextB" spellcheck="false" placeholder="変更後（新しい）の文章を貼り付け"></textarea>
+        </div>
+      </section>
+
+      <section class="editor-panel diff-panel" aria-labelledby="diffLabel">
         <div class="panel-head">
-          <label for="sourceText">入力</label>
-          <button class="icon-button text-button" id="clearButton" type="button">消去</button>
+          <span class="panel-title" id="diffLabel">比較結果</span>
+          <div class="diff-nav">
+            <span class="diff-position" id="diffPosition">–</span>
+            <button class="icon-button" id="prevDiffButton" type="button" disabled>前の差分</button>
+            <button class="icon-button" id="nextDiffButton" type="button" disabled>次の差分</button>
+          </div>
         </div>
-        <textarea id="sourceText" spellcheck="false" placeholder="ここに文章やLaTeXソースを貼り付け" autofocus></textarea>
-      </div>
+        <div class="diff-result" id="diffResult" role="region" tabindex="0" aria-labelledby="diffLabel" data-placeholder="変更前と変更後に文章を入力すると、違いをハイライト表示します"></div>
+      </section>
 
-      <div class="editor-panel">
-        <div class="panel-head">
-          <span class="panel-title" id="convertedLabel">変換・整形結果</span>
-          <button class="icon-button primary-button" id="copyButton" type="button">コピー</button>
-        </div>
-        <div class="output-shell">
-          <pre class="output" id="convertedText" role="region" tabindex="0" aria-labelledby="convertedLabel" data-placeholder="変換・整形結果"></pre>
-        </div>
-      </div>
-    </section>
+      <footer class="status-bar" aria-live="polite">
+        <span id="compareStatus">変更前と変更後の文章を入力してください</span>
+        <span class="diff-legend" id="compareLegend" hidden>
+          <span class="diff-legend-item">
+            <i class="diff-swatch diff-del"></i>削除 <b id="deletedCount">0</b>文字
+          </span>
+          <span class="diff-legend-item">
+            <i class="diff-swatch diff-ins"></i>追加 <b id="insertedCount">0</b>文字
+          </span>
+        </span>
+        <span id="similarityStatus">一致率 –</span>
+      </footer>
+    </div>
 
-    <section class="count-panel" aria-label="文字数カウント">
-      <div class="count-grid">
-        <div class="count-item">
-          <span class="count-label">文字数</span>
-          <strong class="count-value" id="charCount">0</strong>
-          <span class="count-unit">文字</span>
-        </div>
-        <div class="count-item">
-          <span class="count-label">改行除く</span>
-          <strong class="count-value" id="noLineBreakCount">0</strong>
-          <span class="count-unit">文字</span>
-        </div>
-        <div class="count-item">
-          <span class="count-label">改行・空白除く</span>
-          <strong class="count-value" id="noWhitespaceCount">0</strong>
-          <span class="count-unit">文字</span>
-        </div>
-        <div class="count-item">
-          <span class="count-label">行数</span>
-          <strong class="count-value" id="lineCount">0</strong>
-          <span class="count-unit">行</span>
-        </div>
-        <div class="count-item">
-          <span class="count-label">原稿用紙</span>
-          <strong class="count-value" id="manuscriptCount">0</strong>
-          <span class="count-unit">枚</span>
-        </div>
-        <div class="count-item">
-          <span class="count-label">異体字</span>
-          <strong class="count-value" id="variantCount">0</strong>
-          <span class="count-unit">文字</span>
-        </div>
-        <div class="count-item">
-          <span class="count-label">UTF-8</span>
-          <strong class="count-value" id="utf8Bytes">0</strong>
-          <span class="count-unit">バイト</span>
-        </div>
-        <div class="count-item">
-          <span class="count-label">UTF-16</span>
-          <strong class="count-value" id="utf16Bytes">0</strong>
-          <span class="count-unit">バイト</span>
-        </div>
-        <div class="count-item">
-          <span class="count-label">Shift-JIS</span>
-          <strong class="count-value" id="shiftJisBytes">0</strong>
-          <span class="count-unit">バイト</span>
-        </div>
-        <div class="count-item">
-          <span class="count-label">EUC-JP</span>
-          <strong class="count-value" id="eucJpBytes">0</strong>
-          <span class="count-unit">バイト</span>
-        </div>
-        <div class="count-item">
-          <span class="count-label">JIS</span>
-          <strong class="count-value" id="jisBytes">0</strong>
-          <span class="count-unit">バイト</span>
-        </div>
-      </div>
-    </section>
-
-    <footer class="status-bar" aria-live="polite">
-      <span id="replacementCount">変換 0件</span>
-      <span class="diff-legend" id="diffLegend" hidden>
-        <span class="diff-legend-item" id="punctLegend">
-          <i class="diff-swatch diff-punct"></i>句読点 <b id="punctDiffCount">0</b>
-        </span>
-        <span class="diff-legend-item" id="spaceLegend">
-          <i class="diff-swatch diff-space"></i>改行・字下げ <b id="spaceDiffCount">0</b>
-        </span>
-        <span class="diff-legend-item" id="joinLegend">
-          <i class="diff-swatch diff-join"></i>行の連結 <b id="joinDiffCount">0</b>
-        </span>
-      </span>
-      <span id="copyStatus">コピー待機中</span>
-    </footer>
     <footer class="site-footer">
       <div class="footer-links">
         <span>作成者: <a href="https://k-uta.github.io/" target="_blank" rel="noopener">Uta Kawakami</a></span>
@@ -147,6 +231,8 @@
   </main>
 
   <script src="script.js"></script>
+  <script src="compare.js"></script>
+  <script src="tabs.js"></script>
 </body>
 
 </html>
