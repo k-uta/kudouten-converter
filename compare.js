@@ -796,23 +796,36 @@
       }
 
       if (block.whole) {
-        const tag = block.whole === "del" ? "del" : "ins";
-        const source =
-          block.whole === "del"
-            ? aLines.slice(block.aStart, block.aEnd)
-            : bLines.slice(block.bStart, block.bEnd);
+        const removed = block.whole === "del";
+        const tag = removed ? "del" : "ins";
+        const source = removed
+          ? aLines.slice(block.aStart, block.aEnd)
+          : bLines.slice(block.bStart, block.bEnd);
+        const lineBreak = markedHtml(tag, block.whole, block.hunk, "", " diff-eol");
+        // 印は空の行ではなく，消えた（増えた）改行に1つずつ付ける．行どうしの間の改行に加え，
+        // 反対側に行があれば，まとまりの後ろ（文書の末尾では前）の改行も1つ消えて（増えて）いる
+        const hasOuterBreak = (removed ? bLines : aLines).length > 0;
+        const atEnd = blockIndex === blocks.length - 1;
+        let leadingBreak = "";
 
-        for (const line of source) {
-          lines.push(
-            markedHtml(
-              tag,
-              block.whole,
-              block.hunk,
-              escapeHtml(line),
-              line ? "" : " diff-eol",
-            ),
-          );
+        if (hasOuterBreak && atEnd) {
+          if (lines.length) {
+            lines[lines.length - 1] += lineBreak;
+          } else {
+            leadingBreak = lineBreak;
+          }
         }
+
+        source.forEach((line, index) => {
+          const breakAfter =
+            index < source.length - 1 || (hasOuterBreak && !atEnd);
+
+          lines.push(
+            (index === 0 ? leadingBreak : "") +
+              (line ? markedHtml(tag, block.whole, block.hunk, escapeHtml(line)) : "") +
+              (breakAfter ? lineBreak : ""),
+          );
+        });
 
         return;
       }
