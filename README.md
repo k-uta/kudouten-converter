@@ -173,6 +173,11 @@ python -m http.server 8000
 
 Then visit <http://localhost:8000>.
 
+When you change `styles.css` or a script, also change the `?v=` value on every
+`<link>` and `<script>` tag in `index.html` (for example to the current date).
+Browsers keep the files of the published page for up to ten minutes, and
+without a new URL they would combine the new HTML with the old CSS or script.
+
 ## Project structure
 
 ```
