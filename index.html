@@ -4,13 +4,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="句読点（、。と，．）の相互変換、LaTeXソースの整形、改行・タブの除去、2つの文章の比較をブラウザだけで行うテキストツールです。変換箇所や違いは色付きで表示します。">
+  <meta name="description" content="句読点（、。と，．）の相互変換、LaTeXソースの整形、改行・タブの除去、検索・置換、2つの文章の比較をブラウザだけで行うテキストツールです。変換箇所や違いは色付きで表示します。">
   <meta name="theme-color" content="#126c61">
   <title>句読点変換・LaTeX整形 | 文章整形・比較</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <!-- CSS・JS を変えたら，このファイルの ?v= をすべて新しい値にする．
        ブラウザがキャッシュした古い CSS・JS を新しい HTML と組み合わせて表示が崩れるのを防ぐ -->
-  <link rel="stylesheet" href="styles.css?v=20261223">
+  <link rel="stylesheet" href="styles.css?v=20261223b">
 </head>
 
 <body>
@@ -68,12 +68,39 @@
         </label>
       </section>
 
+      <section class="find-bar" role="search" aria-label="入力欄の検索・置換">
+        <div class="find-group">
+          <label for="findText">検索</label>
+          <input class="find-input" id="findText" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="入力欄から探す" title="Enterで次、Shift+Enterで前の一致へ移ります">
+          <button class="icon-button" id="prevMatchButton" type="button" disabled>前へ</button>
+          <button class="icon-button" id="nextMatchButton" type="button" disabled>次へ</button>
+        </div>
+        <div class="find-group">
+          <label for="replaceText">置換</label>
+          <input class="find-input" id="replaceText" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="空欄なら削除" title="正規表現のときは $1、$&amp;、\n（改行）、\t（タブ）が使えます">
+          <button class="icon-button" id="replaceButton" type="button" title="選んでいる一致を置き換えて次へ進みます" disabled>置換</button>
+          <button class="icon-button" id="replaceAllButton" type="button" title="入力欄の一致をすべて置き換えます（入力欄でCtrl+Zを押すと元に戻せます）" disabled>すべて置換</button>
+        </div>
+        <div class="find-group find-options">
+          <label class="format-control" title="オフのときは A と a を同じ文字として探します">
+            <input type="checkbox" id="findCase">
+            <span>大文字・小文字を区別</span>
+          </label>
+          <label class="format-control" title="JavaScriptの正規表現で探します。^ と $ は各行の先頭と末尾、\n は改行に一致します">
+            <input type="checkbox" id="findRegex">
+            <span>正規表現</span>
+          </label>
+          <span class="find-status" id="findStatus" role="status"></span>
+        </div>
+      </section>
+
       <section class="workspace" aria-label="変換・整形エリア">
         <div class="editor-panel input-panel">
           <div class="panel-head">
             <label for="sourceText">入力</label>
             <button class="icon-button text-button" id="clearButton" type="button">消去</button>
           </div>
+          <div class="find-backdrop" id="findBackdrop" aria-hidden="true"><div class="find-highlights" id="findHighlights"></div></div>
           <textarea id="sourceText" spellcheck="false" placeholder="ここに文章やLaTeXソースを貼り付け" autofocus></textarea>
         </div>
 
@@ -249,9 +276,10 @@
     </footer>
   </main>
 
-  <script src="script.js?v=20261223"></script>
-  <script src="compare.js?v=20261223"></script>
-  <script src="tabs.js?v=20261223"></script>
+  <script src="script.js?v=20261223b"></script>
+  <script src="find.js?v=20261223b"></script>
+  <script src="compare.js?v=20261223b"></script>
+  <script src="tabs.js?v=20261223b"></script>
 </body>
 
 </html>

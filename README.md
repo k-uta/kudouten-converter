@@ -20,6 +20,7 @@ A tiny, dependency-free web tool for Japanese manuscript text, with two pages:
   pasted
 - Optional removal of line breaks, tabs and indentation, with or without
   keeping the blank lines between paragraphs
+- Find and replace in the input text, with regular expressions if needed
 - Every change highlighted in the result: converted punctuation, inserted line
   breaks, added or removed indentation, replaced tabs, and joined lines
 - One-click copy of the result as plain text
@@ -107,6 +108,24 @@ into a form, an email or a translator.
   their own line. In text without any LaTeX command or math (`\cite`, `\[`,
   `$x$`), a `%` in the middle of a line is an ordinary percent sign
 - `verbatim`, `lstlisting` and similar environments are copied through untouched
+
+## Find and replace
+
+The 検索 and 置換 fields above the panels work on the input box. Matches are
+highlighted there as you type, and the result follows every replacement.
+
+- 前へ / 次へ, or Shift+Enter / Enter in the 検索 field, move between matches and
+  wrap around at the ends. The search starts from the cursor in the input box
+- 置換 replaces the selected match and moves to the next one; すべて置換 replaces
+  every match. An empty 置換 field deletes the matches
+- Ctrl+Z (⌘Z) in the input box undoes a replacement
+- Upper and lower case match each other unless 大文字・小文字を区別 is on
+- 正規表現 uses JavaScript regular expressions in Unicode mode. `^` and `$` match
+  at every line, `\n` matches a line break, and the replacement may use `$1`,
+  `$<name>`, `$&`, `$$`, `\n`, `\t` and `\\`. Without it, both fields are taken
+  literally
+- The search sees the input as typed, before punctuation conversion and
+  formatting: to find a comma that will be converted, search for `、`, not `，`
 
 ## Diff highlighting
 
@@ -210,6 +229,7 @@ index.html    Markup and page structure
 styles.css    Styling
 script.js     Punctuation conversion, LaTeX formatting, line break removal and
               character counts
+find.js       Find and replace in the input box
 compare.js    Text comparison (diff) page
 tabs.js       Switching between the two pages
 favicon.svg   Site icon
