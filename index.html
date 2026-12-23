@@ -4,13 +4,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="句読点（、。と，．）の相互変換、LaTeXソースの整形、2つの文章の比較をブラウザだけで行うテキストツールです。変換箇所や違いは色付きで表示します。">
+  <meta name="description" content="句読点（、。と，．）の相互変換、LaTeXソースの整形、改行・タブの除去、2つの文章の比較をブラウザだけで行うテキストツールです。変換箇所や違いは色付きで表示します。">
   <meta name="theme-color" content="#126c61">
   <title>句読点変換・LaTeX整形 | 文章整形・比較</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <!-- CSS・JS を変えたら，このファイルの ?v= をすべて新しい値にする．
        ブラウザがキャッシュした古い CSS・JS を新しい HTML と組み合わせて表示が崩れるのを防ぐ -->
-  <link rel="stylesheet" href="styles.css?v=20261129">
+  <link rel="stylesheet" href="styles.css?v=20261223">
 </head>
 
 <body>
@@ -45,9 +45,26 @@
             </label>
           </div>
         </fieldset>
-        <label class="format-control" title="句点・ピリオドごとに改行し、\begin/\end と見出しでインデントします">
-          <input type="checkbox" id="latexFormat">
-          <span>LaTeX整形</span>
+        <fieldset class="choice-control format-choice">
+          <legend>整形</legend>
+          <div class="segmented-control">
+            <label>
+              <input type="radio" name="formatMode" value="none" checked>
+              <span>なし</span>
+            </label>
+            <label title="句点・ピリオドごとに改行し、\begin/\end と見出しでインデントします">
+              <input type="radio" name="formatMode" value="latex" id="latexFormat">
+              <span>LaTeX整形</span>
+            </label>
+            <label title="改行・タブ・字下げをなくして1行につなげます。英単語の間の改行と行の途中のタブは半角スペース1つになり、LaTeXのコメント（%）を終える改行は残ります">
+              <input type="radio" name="formatMode" value="unwrap">
+              <span>改行・タブを除去</span>
+            </label>
+          </div>
+        </fieldset>
+        <label class="format-control" title="「改行・タブを除去」のとき、段落を区切る空行だけを残します">
+          <input type="checkbox" id="keepBlankLines" disabled>
+          <span>空行は残す</span>
         </label>
       </section>
 
@@ -138,7 +155,7 @@
             <i class="diff-swatch diff-punct"></i>句読点 <b id="punctDiffCount">0</b>
           </span>
           <span class="diff-legend-item" id="spaceLegend">
-            <i class="diff-swatch diff-space"></i>改行・字下げ <b id="spaceDiffCount">0</b>
+            <i class="diff-swatch diff-space"></i><span id="spaceLegendLabel">改行・字下げ</span> <b id="spaceDiffCount">0</b>
           </span>
           <span class="diff-legend-item" id="joinLegend">
             <i class="diff-swatch diff-join"></i>行の連結 <b id="joinDiffCount">0</b>
@@ -232,9 +249,9 @@
     </footer>
   </main>
 
-  <script src="script.js?v=20261129"></script>
-  <script src="compare.js?v=20261129"></script>
-  <script src="tabs.js?v=20261129"></script>
+  <script src="script.js?v=20261223"></script>
+  <script src="compare.js?v=20261223"></script>
+  <script src="tabs.js?v=20261223"></script>
 </body>
 
 </html>

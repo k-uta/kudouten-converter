@@ -3,7 +3,9 @@ const convertedText = document.querySelector("#convertedText");
 const copyButton = document.querySelector("#copyButton");
 const clearButton = document.querySelector("#clearButton");
 const directionInputs = document.querySelectorAll("[name='conversionDirection']");
+const formatInputs = document.querySelectorAll("[name='formatMode']");
 const latexFormat = document.querySelector("#latexFormat");
+const keepBlankLines = document.querySelector("#keepBlankLines");
 const charCount = document.querySelector("#charCount");
 const noLineBreakCount = document.querySelector("#noLineBreakCount");
 const noWhitespaceCount = document.querySelector("#noWhitespaceCount");
@@ -20,6 +22,7 @@ const copyStatus = document.querySelector("#copyStatus");
 const diffLegend = document.querySelector("#diffLegend");
 const punctLegend = document.querySelector("#punctLegend");
 const spaceLegend = document.querySelector("#spaceLegend");
+const spaceLegendLabel = document.querySelector("#spaceLegendLabel");
 const joinLegend = document.querySelector("#joinLegend");
 const punctDiffCount = document.querySelector("#punctDiffCount");
 const spaceDiffCount = document.querySelector("#spaceDiffCount");
@@ -44,6 +47,25 @@ const conversions = {
   },
 };
 
+// spaceLabel は，空白だけが変わった箇所の凡例に出す名前
+const formatModes = {
+  none: {
+    label: "",
+    spaceLabel: "改行・字下げ",
+    format: (text) => text,
+  },
+  latex: {
+    label: " / LaTeX整形",
+    spaceLabel: "改行・字下げ",
+    format: (text) => formatLatexSource(text),
+  },
+  unwrap: {
+    label: " / 改行・タブを除去",
+    spaceLabel: "タブ・空白",
+    format: (text) => removeLineBreaks(text, keepBlankLines.checked),
+  },
+};
+
 const textEncoder = new TextEncoder();
 const graphemeSegmenter =
   typeof Intl !== "undefined" && Intl.Segmenter
@@ -51,8 +73,8 @@ const graphemeSegmenter =
     : null;
 let legacyByteMaps = null;
 let triedLegacyByteMaps = false;
-// ユーザーがLaTeX整形を自分で切り替えたら貼り付け時の自動判定は行わない
-let latexFormatChosenByUser = false;
+// ユーザーが整形の種類を自分で選んだら貼り付け時の自動判定は行わない
+let formatChosenByUser = false;
 let statusNotice = "";
 // 出力はpreへ描画するため，コピー用のプレーンテキストを別に保持する
 let convertedValue = "";
@@ -134,16 +156,26 @@ const getDirection = () => {
   return checkedDirection ? checkedDirection.value : "forward";
 };
 
+const getFormatMode = () => {
+  const checkedFormat = document.querySelector("[name='formatMode']:checked");
+
+  return checkedFormat ? checkedFormat.value : "none";
+};
+
 const convertKutenTouten = (text, direction) =>
   conversions[direction].rules.reduce(
     (converted, [from, to]) => converted.split(from).join(to),
     text,
   );
 
+// \LaTeX のような命令や「\ 」で終わる行．続く和文字も命令の名前として読まれるため，空白を挟まずにはつなげられない
+const trailingCommandPattern = /(?:^|[^\\])(?:\\\\)*\\[a-zA-Z@]*$/;
+
 // 行末の改行はLaTeXでは空白になるが，和文文字に挟まれた改行は消える．連結もその規則に合わせる
 const shouldInsertJoinSpace = (previous, next) =>
-  !cjkCharacterPattern.test(previous.slice(-1)) &&
-  !cjkCharacterPattern.test(next[0]);
+  trailingCommandPattern.test(previous) ||
+  (!cjkCharacterPattern.test(previous.slice(-1)) &&
+    !cjkCharacterPattern.test(next[0]));
 
 const joinWrappedLines = (previous, next) => {
   const trimmedPrevious = previous.replace(/[ \t]+$/, "");
@@ -331,8 +363,8 @@ const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const looksLikeLatex = (text) =>
   (text.match(latexSignaturePattern) || []).length >= 2;
 
-// 行末のコメントは改行を飲み込むため，その行は他の行と連結できない
-const hasLatexComment = (line) => {
+// コメントを始める % の位置（なければ -1）．\% は文字としてのパーセントなので数えない
+const findLatexComment = (line) => {
   for (let index = 0; index < line.length; index += 1) {
     const char = line[index];
 
@@ -342,12 +374,15 @@ const hasLatexComment = (line) => {
     }
 
     if (char === "%") {
-      return true;
+      return index;
     }
   }
 
-  return false;
+  return -1;
 };
+
+// 行末のコメントは改行を飲み込むため，その行は他の行と連結できない
+const hasLatexComment = (line) => findLatexComment(line) >= 0;
 
 const findBalancedGroupEnd = (line, start, open, close) => {
   let depth = 0;
@@ -735,26 +770,117 @@ const formatLatexSource = (text) => {
   return formatted.length ? `${formatted.join("\n")}${trailingNewline}` : "";
 };
 
+// 改行として扱う文字．PowerPoint の行内改行（垂直タブ）や PDF の改ページも含める
+const lineBreakPattern = /\r\n|[\r\n\v\f\u2028\u2029]/g;
+// LaTeX の命令や \% を含む文章でだけ，文の途中の % をコメントの始まりとみなす（「50%の」などと区別する）
+const latexSyntaxPattern = /\\[a-zA-Z%&_#${}\\]/;
+
+// 行の途中のタブは語の区切りなので，消さずに半角スペース1つへ置き換える
+const replaceInlineTabs = (line) =>
+  line.replace(/[ \t]+/g, (space) => (space.includes("\t") ? " " : space));
+
+// その行で始まり，行末でも閉じていない verbatim 系環境の名前（なければ空文字）
+const findOpenedVerbatimEnvironment = (line) => {
+  const commentStart = findLatexComment(line);
+  const opened = [];
+
+  applyLatexEnvironments(
+    commentStart < 0 ? line : line.slice(0, commentStart),
+    opened,
+  );
+
+  const environment = findLatexEnvironment(opened, latexVerbatimEnvironments);
+
+  return environment ? environment.name : "";
+};
+
+// LaTeX整形とは逆に，改行・字下げ・タブをなくして文章を1行につなげる．
+// 空白以外の文字には触れないので，差分は整形と同じ仕組みで表示できる
+const removeLineBreaks = (text, keepsBlankLines) => {
+  const isLatex = latexSyntaxPattern.test(text);
+  const result = [];
+  let joined = "";
+  let previous = "";
+  let verbatimEnvironment = "";
+
+  const flushJoined = () => {
+    if (joined) {
+      result.push(joined);
+    }
+
+    joined = "";
+    previous = "";
+  };
+
+  for (const line of text.split(lineBreakPattern)) {
+    if (verbatimEnvironment) {
+      const closes = closesLatexEnvironment(line, verbatimEnvironment);
+      result.push(closes ? line.trim() : line);
+
+      if (closes) {
+        verbatimEnvironment = "";
+      }
+
+      continue;
+    }
+
+    const content = replaceInlineTabs(line.trim());
+
+    if (!content) {
+      if (keepsBlankLines && (joined || result.length)) {
+        flushJoined();
+        result.push("");
+      }
+
+      continue;
+    }
+
+    verbatimEnvironment = findOpenedVerbatimEnvironment(content);
+
+    // LaTeX の命令がない文章では，「50」と「%」の間で折り返した行をコメントと取り違えない
+    const isCommentLine =
+      content[0] === "%" && (isLatex || !/\d$/.test(previous));
+
+    if (verbatimEnvironment || isCommentLine) {
+      flushJoined();
+      result.push(content);
+      continue;
+    }
+
+    if (previous) {
+      joined += (shouldInsertJoinSpace(previous, content) ? " " : "") + content;
+    } else {
+      // 段落の頭の全角スペースはタブではなく本文の字下げなので残す
+      joined = replaceInlineTabs(line.trimEnd().replace(/^[ \t]+/, ""));
+    }
+
+    previous = content;
+
+    // コメントの後ろへつなげると次の文まで消えてしまうため，コメントを終える改行だけは残す
+    if (isLatex && hasLatexComment(content)) {
+      flushJoined();
+    }
+  }
+
+  flushJoined();
+
+  while (result.length && result[result.length - 1] === "") {
+    result.pop();
+  }
+
+  return result.join("\n");
+};
+
 const htmlEscapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
 
 const escapeHtml = (text) => text.replace(/[&<>]/g, (char) => htmlEscapes[char]);
 
 const normalizeLineBreaks = (text) => text.replace(/\r\n|\r/g, "\n");
 
-const isDiffWhitespace = (char) =>
-  char === " " || char === "\t" || char === "\n";
+// 整形が trim() で取り除く空白（全角スペースや NBSP も含む）と範囲をそろえる
+const isDiffWhitespace = (char) => /\s/.test(char);
 
-const countNewlines = (text) => {
-  let count = 0;
-
-  for (let index = 0; index < text.length; index += 1) {
-    if (text[index] === "\n") {
-      count += 1;
-    }
-  }
-
-  return count;
-};
+const countLineBreaks = (text) => countMatches(text, lineBreakPattern);
 
 // 句読点変換は1文字を1文字へ置き換え，整形は空白しか動かさない．
 // よって空白以外の文字は入力と出力で1対1に対応し，両者を走査するだけで差分が確定する
@@ -791,15 +917,26 @@ const buildDiffSegments = (source, output) => {
     const sourceSpace = source.slice(sourceSpaceStart, sourceIndex);
     const outputSpace = output.slice(outputSpaceStart, outputIndex);
 
-    if (outputSpace) {
-      push(
-        sourceSpace === outputSpace ? "same" : "space",
-        outputSpace,
-        countNewlines(outputSpace) > countNewlines(sourceSpace),
-      );
-    } else if (sourceSpace) {
-      // 出力側で空白が消えた位置＝行が連結された位置
-      push("join", "");
+    if (sourceSpace === outputSpace) {
+      push("same", outputSpace);
+    } else {
+      const sourceBreaks = countLineBreaks(sourceSpace);
+      const outputBreaks = countLineBreaks(outputSpace);
+
+      if (outputSpaceStart && sourceBreaks && !outputBreaks) {
+        // 改行が消えた位置＝行が連結された位置．英単語の間なら半角スペースが残る
+        push("join", outputSpace);
+      } else if (outputBreaks > sourceBreaks || /[^\n]/.test(outputSpace)) {
+        push("space", outputSpace, outputBreaks > sourceBreaks);
+      } else if (sourceSpace.endsWith("\n")) {
+        // 空白が消えて改行だけが残った箇所には塗る文字がないので，消えた位置（ここでは行末）に印だけを置く
+        push("space", "");
+        push("same", outputSpace);
+      } else {
+        // 行頭の字下げが消えた箇所
+        push("same", outputSpace);
+        push("space", "");
+      }
     }
 
     while (
@@ -847,7 +984,7 @@ const renderDiff = (segments) => {
 
     if (segment.kind === "join") {
       counts.join += 1;
-      html += '<span class="diff-join"></span>';
+      html += `<span class="diff-join"></span>${escapeHtml(segment.text)}`;
       continue;
     }
 
@@ -1266,18 +1403,19 @@ const updateCountPanel = (source) => {
 const updateText = () => {
   const source = sourceText.value;
   const direction = getDirection();
-  const convertedKutenTouten = convertKutenTouten(source, direction);
-  const converted = latexFormat.checked
-    ? formatLatexSource(convertedKutenTouten)
-    : convertedKutenTouten;
+  const mode = getFormatMode();
+  const { label: formatLabel, spaceLabel, format } = formatModes[mode];
+  const converted = format(convertKutenTouten(source, direction));
   const replacements = countMatches(source, conversions[direction].pattern);
-  const formatLabel = latexFormat.checked ? " / LaTeX整形" : "";
   const { html, counts } = renderDiff(
     buildDiffSegments(normalizeLineBreaks(source), normalizeLineBreaks(converted)),
   );
 
   convertedValue = converted;
   convertedText.innerHTML = html;
+  // 空行を残すかどうかは「改行・タブを除去」のときだけ選べる
+  keepBlankLines.disabled = mode !== "unwrap";
+  spaceLegendLabel.textContent = spaceLabel;
   updateDiffLegend(counts);
   updateCountPanel(source);
   replacementCount.textContent = `${conversions[direction].label} ${formatNumber(
@@ -1325,14 +1463,17 @@ if (typeof ResizeObserver !== "undefined" && inputPanel) {
 sourceText.addEventListener("input", updateText);
 directionInputs.forEach((input) => input.addEventListener("change", updateText));
 
-latexFormat.addEventListener("change", () => {
-  latexFormatChosenByUser = true;
-  updateText();
-});
+formatInputs.forEach((input) =>
+  input.addEventListener("change", () => {
+    formatChosenByUser = true;
+    updateText();
+  }),
+);
+keepBlankLines.addEventListener("change", updateText);
 
 // LaTeXらしい文章が貼られたら整形を自動で有効にする（手動操作後は尊重する）
 sourceText.addEventListener("paste", (event) => {
-  if (latexFormat.checked || latexFormatChosenByUser) {
+  if (latexFormat.checked || formatChosenByUser) {
     return;
   }
 

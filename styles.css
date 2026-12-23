@@ -177,6 +177,11 @@ h1 {
   border: 0;
 }
 
+/* 見出しが左隣の設定のものに見えないよう，設定どうしの間を空ける */
+.format-choice {
+  margin-left: 16px;
+}
+
 .choice-control legend {
   float: left;
   margin-right: 12px;
@@ -261,6 +266,11 @@ h1 {
 .format-control:has(input:focus-visible) {
   outline: 2px solid rgba(18, 108, 97, 0.42);
   outline-offset: 2px;
+}
+
+.format-control:has(input:disabled) {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .workspace {
@@ -451,13 +461,18 @@ textarea:focus {
   opacity: 0.7;
 }
 
-/* 行が連結された位置に印を出す */
-.diff-join {
+/* 行が連結された位置と，字下げや行末の空白が消えた位置に印を出す */
+.diff-join,
+.output .diff-space:empty {
   display: inline-block;
   width: 0;
   height: 1em;
   border-left: 2px dotted var(--diff-punct);
   vertical-align: -0.18em;
+}
+
+.output .diff-space:empty {
+  border-left-color: var(--accent);
 }
 
 .diff-legend {
@@ -848,6 +863,10 @@ del.diff-eol {
     flex-direction: column;
   }
 
+  .format-choice {
+    margin-left: 0;
+  }
+
   .choice-control legend {
     float: none;
     margin-right: 0;
@@ -856,6 +875,17 @@ del.diff-eol {
   .segmented-control,
   .segmented-control label {
     width: 100%;
+  }
+
+  /* 3択はボタンの幅を文字数に合わせ、小さな画面でも1行に収める */
+  .format-choice label {
+    width: auto;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .format-choice span {
+    padding-inline: 6px;
   }
 
   .editor-panel,
