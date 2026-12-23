@@ -772,8 +772,9 @@ const formatLatexSource = (text) => {
 
 // 改行として扱う文字．PowerPoint の行内改行（垂直タブ）や PDF の改ページも含める
 const lineBreakPattern = /\r\n|[\r\n\v\f\u2028\u2029]/g;
-// LaTeX の命令や \% を含む文章でだけ，文の途中の % をコメントの始まりとみなす（「50%の」などと区別する）
-const latexSyntaxPattern = /\\[a-zA-Z%&_#${}\\]/;
+// LaTeX の命令（\[ や \, のような記号も含む）か $x$ や $$ の数式がある文章でだけ，文の途中の % をコメントの始まりとみなす
+// （「50%の」などと区別する）．「\1,000」のように数字の前で円記号になる \ と，「$100 から $200」のような金額は手がかりにしない
+const latexSyntaxPattern = /\\(?!\d)|\$\$|\$(?!\s)[^$]*[^$\s]\$(?!\d)/;
 
 // 行の途中のタブは語の区切りなので，消さずに半角スペース1つへ置き換える
 const replaceInlineTabs = (line) =>
@@ -837,7 +838,7 @@ const removeLineBreaks = (text, keepsBlankLines) => {
 
     verbatimEnvironment = findOpenedVerbatimEnvironment(content);
 
-    // LaTeX の命令がない文章では，「50」と「%」の間で折り返した行をコメントと取り違えない
+    // LaTeX の命令も数式もない文章では，「50」と「%」の間で折り返した行をコメントと取り違えない
     const isCommentLine =
       content[0] === "%" && (isLatex || !/\d$/.test(previous));
 

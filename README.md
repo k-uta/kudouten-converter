@@ -104,8 +104,8 @@ into a form, an email or a translator.
   line breaks
 - The line break that ends a LaTeX comment (`%`) is kept, because the text after
   it would become part of the comment, and lines holding only a comment stay on
-  their own line. In text without LaTeX commands, a `%` in the middle of a line
-  is an ordinary percent sign
+  their own line. In text without any LaTeX command or math (`\cite`, `\[`,
+  `$x$`), a `%` in the middle of a line is an ordinary percent sign
 - `verbatim`, `lstlisting` and similar environments are copied through untouched
 
 ## Diff highlighting
