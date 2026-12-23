@@ -6,8 +6,8 @@ A tiny, dependency-free web tool for Japanese manuscript text, with two pages:
 
 - **句読点変換・LaTeX整形** converts the Japanese comma (`、`) and period (`。`)
   to full-width comma (`，`) and period (`．`) or back, reformats LaTeX sources
-  into one sentence per line with structural indentation, and highlights every
-  change it made.
+  into one sentence per line with structural indentation or, the other way
+  round, removes line breaks and tabs, and highlights every change it made.
 - **文章比較** compares two texts and highlights what was deleted and added,
   down to the character.
 
@@ -18,8 +18,10 @@ A tiny, dependency-free web tool for Japanese manuscript text, with two pages:
 - Optional LaTeX reformatting into one sentence per line — Japanese and English
   — with structural indentation, enabled automatically when LaTeX source is
   pasted
+- Optional removal of line breaks, tabs and indentation, with or without
+  keeping the blank lines between paragraphs
 - Every change highlighted in the result: converted punctuation, inserted line
-  breaks, added indentation, and joined lines
+  breaks, added or removed indentation, replaced tabs, and joined lines
 - One-click copy of the result as plain text
 - Live character, line, manuscript-page, variant-selector, and byte counts
 - Side-by-side or inline comparison of two texts, with options to ignore
@@ -39,10 +41,10 @@ Reverse conversion swaps the same pairs in the opposite direction.
 
 ## LaTeX formatting
 
-Enable `LaTeX整形` to rewrite a LaTeX source for readability and line-by-line
-diffs. The checkbox turns itself on when the pasted text looks like LaTeX;
-toggling it by hand keeps your choice for the rest of the session. Plain text
-without LaTeX markup is simply broken into one sentence per line.
+Choose `LaTeX整形` under 整形 to rewrite a LaTeX source for readability and
+line-by-line diffs. It is selected automatically when the pasted text looks like
+LaTeX; choosing an option by hand keeps your choice for the rest of the session.
+Plain text without LaTeX markup is simply broken into one sentence per line.
 
 - One sentence per line: a line break is inserted after every `．`/`。`, and
   hard-wrapped lines of the same paragraph are joined back together first
@@ -58,7 +60,8 @@ without LaTeX markup is simply broken into one sentence per line.
   5 s.`) still breaks
 - Joining restores the space that a line break represents in Latin text and
   drops it between Japanese characters, matching how LaTeX itself reads the
-  source
+  source. A line ending in a command such as `\LaTeX` always gets a space, as
+  Japanese characters right after it would be read as part of its name
 - Blank lines are kept, because a paragraph break in the rendered PDF needs two
   line breaks; runs of blank lines collapse into one
 - Quoted lines (`>`) and list items (`- `, `1. `) stay on their own line and
@@ -84,6 +87,27 @@ LaTeX sources are indented on top of that:
 Running the formatter again on its own output changes nothing, so re-pasting a
 formatted file is safe.
 
+## Removing line breaks and tabs
+
+Choose `改行・タブを除去` under 整形 for the opposite: the text is put back on one
+line, for example to paste a formatted LaTeX paragraph or text copied from a PDF
+into a form, an email or a translator.
+
+- Lines are joined with the same spacing rule as in LaTeX formatting: a space
+  between Latin words, nothing next to a Japanese character
+- Tabs and spaces that indent a line or trail behind it are dropped. A tab in the
+  middle of a line separates words, so it becomes a single half-width space;
+  other spaces inside a line stay as they are
+- A full-width space that indents the start of the text or of a kept paragraph
+  stays; those at the start of joined lines are dropped
+- `空行は残す` keeps the blank lines between paragraphs and removes only the other
+  line breaks
+- The line break that ends a LaTeX comment (`%`) is kept, because the text after
+  it would become part of the comment, and lines holding only a comment stay on
+  their own line. In text without any LaTeX command or math (`\cite`, `\[`,
+  `$x$`), a `%` in the middle of a line is an ordinary percent sign
+- `verbatim`, `lstlisting` and similar environments are copied through untouched
+
 ## Diff highlighting
 
 The result pane colours what the tool changed, so a formatted file can be
@@ -92,9 +116,10 @@ reviewed before it is pasted back:
 | Highlight | Meaning |
 | --------- | ------- |
 | Amber, underlined character | Punctuation converted (`、` → `，`) |
-| Teal block | Line break or indentation inserted |
+| Teal block | Line break or indentation inserted, or a tab replaced by a space |
 | Teal `↵` | A line break was added at that point |
-| Amber dotted bar | Two hard-wrapped lines were joined there |
+| Teal dotted bar | Indentation, trailing spaces or extra blank lines were removed there |
+| Amber dotted bar | Two lines were joined there |
 
 The status bar counts each kind. The `↵` and dotted markers are drawn with CSS
 pseudo-elements, so copying the result — with the copy button or by selecting
@@ -183,7 +208,8 @@ without a new URL they would combine the new HTML with the old CSS or script.
 ```
 index.html    Markup and page structure
 styles.css    Styling
-script.js     Punctuation conversion, LaTeX formatting and character counts
+script.js     Punctuation conversion, LaTeX formatting, line break removal and
+              character counts
 compare.js    Text comparison (diff) page
 tabs.js       Switching between the two pages
 favicon.svg   Site icon
